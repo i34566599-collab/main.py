@@ -1,0 +1,60 @@
+from telegram import Update
+from telegram.ext import ApplicationBuilder, MessageHandler, CommandHandler, ContextTypes, filters
+import os
+
+BOT_TOKEN = os.getenv("BOT_TOKEN")
+ADMIN_ID = int(os.getenv("ADMIN_ID"))
+
+anon_mode = False
+last_users = []
+
+# Переключение анон/неанон
+async def set_anon(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    global anon_mode
+    if update.effective_user.id != ADMIN_ID:
+        return
+
+    if not context.args:
+        await update.message.reply_text(f"Анонимный режим: {'включён' if anon_mode else 'выключен'}")
+        return
+
+    if context.args[0].lower() == "on":
+        anon_mode = True
+        await update.message.reply_text("Анонимный режим включён")
+    elif context.args[0].lower() == "off":
+        anon_mode = False
+        await update.message.reply_text("Анонимный режим выключен")
+
+# Обработка сообщений
+async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    global last_users
+    user = update.effective_user
+
+    if update.effective_user.id == ADMIN_ID:
+        # Ответ от админа пользователю
+        if last_users:
+            target_id = last_users[-1]  # последний пользователь
+            await context.bot.send_message(chat_id=target_id, text=update.message.text)
+        return
+
+    # Сообщение от пользователя
+    last_users.append(user.id)
+
+    if anon_mode:
+        # аноним: просто текст без айди
+        msg = f"📩 Новое сообщение\n\n{update.message.text}"
+        await context.bot.send_message(chat_id=ADMIN_ID, text=msg)
+    else:
+        # пересылка оригинального сообщения
+        await context.bot.forward_message(
+            chat_id=ADMIN_ID,
+            from_chat_id=update.effective_chat.id,
+            message_id=update.message.message_id
+        )
+        # добавляем айди и юзер
+        info = f"\n👤 @{user.username if user.username else 'без_ника'}\n🆔 {user.id}"
+        await context.bot.send_message(chat_id=ADMIN_ID, text=info)
+
+# Настройка приложения
+app = ApplicationBuilder().token(BOT_TOKEN).build()
+app.add_handler(CommandHandler("anon", set_
